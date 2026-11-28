@@ -1,0 +1,15 @@
+
+{
+  "disk": {
+    "path": "/",
+    "min_free_percent": 10
+  },
+  "folder": {
+    "folders": ["."],
+    "max_folder_mb": 500
+  },
+  "large_file": {
+    "folders": ["."],
+    "max_file_mb": 100
+  }
+}
