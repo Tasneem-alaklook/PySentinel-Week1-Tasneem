@@ -1,24 +1,78 @@
 
-# PySentinel - System Health Monitor
+# PySentinel - Automated System Monitor
 
-## Description
-PySentinel is a Python tool that monitors disk usage,
-calculates folder size, and identifies the five largest files.
+**SkillMe Remote Python Internship - Week 2**
+
+## Project Overview
+
+PySentinel is a Python system monitoring tool designed to check disk space, folder sizes, and large files.
+
+This project uses Object-Oriented Programming and JSON configuration to make system monitoring flexible and easy to manage.
 
 ## Features
-- Disk usage monitoring.
-- Folder size calculation.
-- Finding the largest files.
-- Human-readable file sizes.
-- Saving results in health_log.txt.
-- Handling invalid folders and permission errors.
+
+- Disk space monitoring.
+- Folder size monitoring.
+- Large file detection.
+- Object-Oriented Programming.
+- Base Check class and specialized subclasses.
+- JSON configuration.
+- OK, WARN, and FAIL status results.
+- Colored terminal output.
+- Execution history saved in JSON.
+- Keeps only the last 50 runs.
+- Failure summary using the --summary option.
+
+## Project Structure
+
+```text
+PySentinel/
+├── checks.py
+├── config.py
+├── config.json
+├── history.json
+├── main.py
+├── monitor.py
+├── health_log.txt
+└── README.md
+```
 
 ## Requirements
-Python 3
+
+- Python 3
+- No external packages required.
 
 ## How to Run
-Run the program using:
 
-python monitor.py
+Run the monitoring tool:
 
-Enter a folder path when prompted.
+```bash
+python main.py
+```
+
+Display failure summary:
+
+```bash
+python main.py --summary
+```
+
+## Configuration
+
+Edit config.json to change monitoring thresholds without modifying Python code.
+
+## Learning Outcomes
+
+- Python classes and inheritance.
+- JSON file handling.
+- Modular programming.
+- Error handling.
+- System monitoring.
+- Execution history and reporting.
+
+## Author
+
+Tasneem Alaklook
+
+## Internship
+
+Developed as part of the SkillMe Remote Python Internship - Week 2.
