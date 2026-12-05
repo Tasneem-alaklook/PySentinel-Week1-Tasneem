@@ -11,5 +11,14 @@
   "large_file": {
     "folders": ["."],
     "max_file_mb": 100
-  }
+  },
+  "sites": [
+    "https://www.google.com",
+    "https://www.github.com",
+    "https://www.python.org",
+    "https://www.wikipedia.org",
+    "https://www.microsoft.com",
+    "https://www.stackoverflow.com",
+    "https://this-website-does-not-exist-12345.com"
+  ]
 }
