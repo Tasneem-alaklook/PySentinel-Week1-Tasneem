@@ -1,6 +1,8 @@
 
 import os
 import shutil
+import time
+import requests
 
 
 class Check:
@@ -111,3 +113,48 @@ class LargeFileCheck(Check):
             return self.result("WARN", "; ".join(large_files[:5]))
 
         return self.result("OK", "No large files found")
+
+
+class WebsiteCheck(Check):
+    def __init__(self, url, timeout=5, slow_threshold_ms=2000):
+        super().__init__("Website Check")
+        self.url = url
+        self.timeout = timeout
+        self.slow_threshold_ms = slow_threshold_ms
+
+    def run(self):
+        start_time = time.perf_counter()
+
+        try:
+            response = requests.get(self.url, timeout=self.timeout)
+            response_ms = (time.perf_counter() - start_time) * 1000
+            status_code = response.status_code
+
+            detail = (
+                f"URL: {self.url}, "
+                f"Status Code: {status_code}, "
+                f"Response Time: {response_ms:.2f} ms"
+            )
+
+            if not 200 <= status_code < 300:
+                return self.result("FAIL", f"{detail}, Bad HTTP status")
+
+            if response_ms > self.slow_threshold_ms:
+                return self.result("WARN", f"{detail}, Slow response")
+
+            return self.result("OK", detail)
+
+        except requests.exceptions.Timeout:
+            return self.result(
+                "FAIL",
+                f"Timeout: {self.url} did not respond in time"
+            )
+
+        except requests.exceptions.ConnectionError:
+            return self.result(
+                "FAIL",
+                f"Connection error: Could not connect to {self.url}"
+            )
+
+        except requests.exceptions.RequestException as error:
+            return self.result("FAIL", f"Request error: {error}")
