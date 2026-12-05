@@ -27,3 +27,12 @@ jobs:
 
       - name: Run PySentinel
         run: python main.py
+
+      - name: Upload monitoring reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: PySentinel-Reports
+          path: |
+            uptime.csv
+            history.json
+          if-no-files-found: warn
