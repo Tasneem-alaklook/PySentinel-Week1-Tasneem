@@ -19,6 +19,7 @@ HISTORY_FILE = "history.json"
 UPTIME_FILE = "uptime.csv"
 MAX_RUNS = 50
 
+
 COLORS = {
     "OK": "\033[92m",
     "WARN": "\033[93m",
@@ -92,35 +93,18 @@ def save_uptime(results):
                 "status"
             ])
 
+        timestamp = datetime.now().isoformat(timespec="seconds")
+
         for result in results:
-            if result["name"] != "Website Check":
+            if result.get("name") != "Website Check":
                 continue
 
-            detail = result["detail"]
-
-            url = detail.split(",")[0].replace("URL: ", "")
-            status_code = ""
-            response_ms = ""
-
-            for part in detail.split(","):
-                part = part.strip()
-
-                if part.startswith("Status Code:"):
-                    status_code = part.split(":", 1)[1].strip()
-
-                elif part.startswith("Response Time:"):
-                    response_ms = (
-                        part.split(":", 1)[1]
-                        .replace("ms", "")
-                        .strip()
-                    )
-
             writer.writerow([
-                datetime.now().isoformat(timespec="seconds"),
-                url,
-                status_code,
-                response_ms,
-                result["status"]
+                timestamp,
+                result.get("url", ""),
+                result.get("status_code", ""),
+                result.get("response_ms", ""),
+                result.get("status", "FAIL")
             ])
 
 
@@ -161,6 +145,10 @@ def show_uptime_report():
                     pass
 
     print("\n========== WEBSITE UPTIME REPORT ==========")
+
+    if not sites:
+        print("No website records found.")
+        return
 
     for url, data in sites.items():
         uptime = (data["up"] / data["total"]) * 100
@@ -254,7 +242,11 @@ def main():
     results = []
 
     for check in checks:
-        result = check.run()
+        try:
+            result = check.run()
+        except Exception as error:
+            result = check.result("FAIL", f"Unexpected error: {error}")
+
         results.append(result)
 
         color = COLORS.get(result["status"], "")
