@@ -12,11 +12,12 @@ class Check:
     def run(self):
         raise NotImplementedError
 
-    def result(self, status, detail):
+    def result(self, status, detail, **extra):
         return {
             "name": self.name,
             "status": status,
-            "detail": detail
+            "detail": detail,
+            **extra
         }
 
 
@@ -62,7 +63,10 @@ class FolderSizeCheck(Check):
             total = 0
 
             for root, dirs, files in os.walk(folder):
-                dirs[:] = [d for d in dirs if d not in [".git", "__pycache__"]]
+                dirs[:] = [
+                    d for d in dirs
+                    if d not in [".git", "__pycache__"]
+                ]
 
                 for filename in files:
                     path = os.path.join(root, filename)
@@ -97,7 +101,10 @@ class LargeFileCheck(Check):
                 return self.result("FAIL", f"Folder not found: {folder}")
 
             for root, dirs, files in os.walk(folder):
-                dirs[:] = [d for d in dirs if d not in [".git", "__pycache__"]]
+                dirs[:] = [
+                    d for d in dirs
+                    if d not in [".git", "__pycache__"]
+                ]
 
                 for filename in files:
                     path = os.path.join(root, filename)
@@ -105,7 +112,9 @@ class LargeFileCheck(Check):
                     try:
                         size = os.path.getsize(path) / (1024 * 1024)
                         if size > self.max_file_mb:
-                            large_files.append(f"{path} ({size:.2f} MB)")
+                            large_files.append(
+                                f"{path} ({size:.2f} MB)"
+                            )
                     except OSError:
                         continue
 
@@ -126,7 +135,11 @@ class WebsiteCheck(Check):
         start_time = time.perf_counter()
 
         try:
-            response = requests.get(self.url, timeout=self.timeout)
+            response = requests.get(
+                self.url,
+                timeout=self.timeout
+            )
+
             response_ms = (time.perf_counter() - start_time) * 1000
             status_code = response.status_code
 
@@ -137,24 +150,54 @@ class WebsiteCheck(Check):
             )
 
             if not 200 <= status_code < 300:
-                return self.result("FAIL", f"{detail}, Bad HTTP status")
+                return self.result(
+                    "FAIL",
+                    f"{detail}, Bad HTTP status",
+                    url=self.url,
+                    status_code=status_code,
+                    response_ms=round(response_ms, 2)
+                )
 
             if response_ms > self.slow_threshold_ms:
-                return self.result("WARN", f"{detail}, Slow response")
+                return self.result(
+                    "WARN",
+                    f"{detail}, Slow response",
+                    url=self.url,
+                    status_code=status_code,
+                    response_ms=round(response_ms, 2)
+                )
 
-            return self.result("OK", detail)
+            return self.result(
+                "OK",
+                detail,
+                url=self.url,
+                status_code=status_code,
+                response_ms=round(response_ms, 2)
+            )
 
         except requests.exceptions.Timeout:
             return self.result(
                 "FAIL",
-                f"Timeout: {self.url} did not respond in time"
+                f"Timeout: {self.url} did not respond in time",
+                url=self.url,
+                status_code="",
+                response_ms=""
             )
 
         except requests.exceptions.ConnectionError:
             return self.result(
                 "FAIL",
-                f"Connection error: Could not connect to {self.url}"
+                f"Connection error: Could not connect to {self.url}",
+                url=self.url,
+                status_code="",
+                response_ms=""
             )
 
         except requests.exceptions.RequestException as error:
-            return self.result("FAIL", f"Request error: {error}")
+            return self.result(
+                "FAIL",
+                f"Request error: {error}",
+                url=self.url,
+                status_code="",
+                response_ms=""
+            )
