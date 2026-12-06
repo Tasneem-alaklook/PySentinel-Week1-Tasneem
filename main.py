@@ -3,7 +3,9 @@ import json
 import os
 import csv
 import argparse
+import time
 from datetime import datetime
+from html import escape
 
 from checks import (
     DiskSpaceCheck,
@@ -11,14 +13,14 @@ from checks import (
     LargeFileCheck,
     WebsiteCheck
 )
-
 from config import load_config
 
 
 HISTORY_FILE = "history.json"
 UPTIME_FILE = "uptime.csv"
+ALERTS_FILE = "alerts.log"
+STATUS_FILE = "status.html"
 MAX_RUNS = 50
-
 
 COLORS = {
     "OK": "\033[92m",
@@ -57,10 +59,8 @@ def save_history(results):
         try:
             with open(HISTORY_FILE, "r", encoding="utf-8") as file:
                 history = json.load(file)
-
             if not isinstance(history, list):
                 history = []
-
         except (json.JSONDecodeError, OSError):
             history = []
 
@@ -86,11 +86,8 @@ def save_uptime(results):
 
         if not file_exists:
             writer.writerow([
-                "timestamp",
-                "url",
-                "status_code",
-                "response_ms",
-                "status"
+                "timestamp", "url", "status_code",
+                "response_ms", "status"
             ])
 
         timestamp = datetime.now().isoformat(timespec="seconds")
@@ -120,7 +117,6 @@ def show_uptime_report():
 
         for row in reader:
             url = row.get("url", "")
-
             if not url:
                 continue
 
@@ -137,7 +133,6 @@ def show_uptime_report():
                 sites[url]["up"] += 1
 
             response = row.get("response_ms", "")
-
             if response:
                 try:
                     sites[url]["response_times"].append(float(response))
@@ -152,7 +147,6 @@ def show_uptime_report():
 
     for url, data in sites.items():
         uptime = (data["up"] / data["total"]) * 100
-
         times = data["response_times"]
         average = sum(times) / len(times) if times else 0
 
@@ -184,7 +178,6 @@ def show_summary():
     for run in history:
         for result in run.get("results", []):
             name = result.get("name", "Unknown")
-
             if result.get("status") == "FAIL":
                 failure_counts[name] = failure_counts.get(name, 0) + 1
 
@@ -200,45 +193,104 @@ def show_summary():
     print("=====================================")
 
 
-def main():
-    os.system("")
-
-    parser = argparse.ArgumentParser(
-        description="PySentinel System and Website Monitor"
+def check_key(result):
+    return (
+        result.get("name", "Unknown"),
+        result.get("url", "")
     )
 
-    parser.add_argument(
-        "--summary",
-        action="store_true",
-        help="Show failure summary"
-    )
 
-    parser.add_argument(
-        "--report",
-        action="store_true",
-        help="Show website uptime report"
-    )
+def process_alerts(results, failure_counts, alerted):
+    for result in results:
+        key = check_key(result)
+        status = result.get("status", "FAIL")
+        name = result.get("name", "Unknown")
+        detail = result.get("detail", "")
 
-    args = parser.parse_args()
+        if status == "FAIL":
+            failure_counts[key] = failure_counts.get(key, 0) + 1
 
-    if args.summary:
-        show_summary()
-        return
+            if failure_counts[key] >= 2 and key not in alerted:
+                message = (
+                    f"ALERT: {name} has failed "
+                    f"{failure_counts[key]} consecutive times. {detail}"
+                )
+                print(f"\033[91m{message}\033[0m")
+                write_alert(message)
+                alerted.add(key)
 
-    if args.report:
-        show_uptime_report()
-        return
+        else:
+            failure_counts[key] = 0
 
-    try:
-        config = load_config()
-        checks = build_checks(config)
+            if key in alerted and status == "OK":
+                message = f"RECOVERED: {name} is working again."
+                print(f"\033[92m{message}\033[0m")
+                write_alert(message)
+                alerted.remove(key)
 
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        print(f"Configuration error: {error}")
-        return
 
-    print("\n========== PySentinel Monitor ==========")
+def write_alert(message):
+    timestamp = datetime.now().isoformat(timespec="seconds")
 
+    with open(ALERTS_FILE, "a", encoding="utf-8") as file:
+        file.write(f"[{timestamp}] {message}\n")
+
+
+def generate_status_page(results, refresh_seconds):
+    checked_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    rows = []
+
+    for result in results:
+        status = result.get("status", "FAIL")
+        color = {
+            "OK": "#d4edda",
+            "WARN": "#fff3cd",
+            "FAIL": "#f8d7da"
+        }.get(status, "#eeeeee")
+
+        rows.append(
+            "<tr>"
+            f"<td>{escape(str(result.get('name', 'Unknown')))}</td>"
+            f"<td>{escape(str(result.get('url', '-')))}</td>"
+            f"<td style='background:{color}'>{escape(status)}</td>"
+            f"<td>{escape(str(result.get('detail', '')))}</td>"
+            f"<td>{checked_at}</td>"
+            "</tr>"
+        )
+
+    html = f"""<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="refresh" content="{refresh_seconds}">
+<title>PySentinel Status</title>
+<style>
+body {{ font-family: Arial; margin: 25px; }}
+table {{ border-collapse: collapse; width: 100%; }}
+th, td {{ border: 1px solid #ccc; padding: 10px; text-align: left; }}
+th {{ background: #333; color: white; }}
+</style>
+</head>
+<body>
+<h1>PySentinel Monitoring Status</h1>
+<p>Last checked: {checked_at}</p>
+<table>
+<tr>
+<th>Check</th><th>Website</th><th>Status</th>
+<th>Details</th><th>Last checked</th>
+</tr>
+{''.join(rows)}
+</table>
+</body>
+</html>
+"""
+
+    with open(STATUS_FILE, "w", encoding="utf-8") as file:
+        file.write(html)
+
+
+def run_checks(checks):
     results = []
 
     for check in checks:
@@ -263,6 +315,103 @@ def main():
     except OSError as error:
         print(f"Could not save monitoring data: {error}")
 
+    return results
+
+
+def watch_mode(interval):
+    try:
+        config = load_config()
+        checks = build_checks(config)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print(f"Configuration error: {error}")
+        return
+
+    failure_counts = {}
+    alerted = set()
+
+    print("\n========== PySentinel Watch Mode ==========")
+    print(f"Monitoring every {interval} seconds.")
+    print("Press Ctrl+C to stop.\n")
+
+    try:
+        while True:
+            print("\n---------- New Monitoring Round ----------")
+
+            results = run_checks(checks)
+            process_alerts(results, failure_counts, alerted)
+
+            try:
+                generate_status_page(results, interval)
+                print(f"Status page updated: {STATUS_FILE}")
+            except OSError as error:
+                print(f"Could not create status page: {error}")
+
+            print(f"Next check in {interval} seconds...")
+            time.sleep(interval)
+
+    except KeyboardInterrupt:
+        print("\nMonitoring stopped safely.")
+
+
+def main():
+    os.system("")
+
+    parser = argparse.ArgumentParser(
+        description="PySentinel System and Website Monitor"
+    )
+
+    parser.add_argument(
+        "--summary",
+        action="store_true",
+        help="Show failure summary"
+    )
+
+    parser.add_argument(
+        "--report",
+        action="store_true",
+        help="Show website uptime report"
+    )
+
+    parser.add_argument(
+        "command",
+        nargs="?",
+        choices=["watch"],
+        help="Run continuous monitoring"
+    )
+
+    parser.add_argument(
+        "--every",
+        type=int,
+        default=60,
+        help="Seconds between monitoring rounds"
+    )
+
+    args = parser.parse_args()
+
+    if args.every < 1:
+        parser.error("--every must be at least 1 second")
+
+    if args.summary:
+        show_summary()
+        return
+
+    if args.report:
+        show_uptime_report()
+        return
+
+    if args.command == "watch":
+        watch_mode(args.every)
+        return
+
+    try:
+        config = load_config()
+        checks = build_checks(config)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print(f"Configuration error: {error}")
+        return
+
+    print("\n========== PySentinel Monitor ==========")
+    run_checks(checks)
     print("=========================================")
     print("Monitoring completed successfully.")
 
