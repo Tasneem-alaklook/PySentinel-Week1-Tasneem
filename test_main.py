@@ -1,6 +1,8 @@
 
 import unittest
-from unittest.mock import patch, Mock
+from unittest.mock import patch
+from contextlib import redirect_stdout
+from io import StringIO
 import tempfile
 import os
 import csv
@@ -21,12 +23,13 @@ class TestPySentinel(unittest.TestCase):
             "detail": "Connection failed"
         }
 
-        with patch("builtins.print"):
-            process_alerts([result], counts, alerted)
-            self.assertEqual(len(alerted), 0)
+        with patch("main.write_alert"):
+            with patch("builtins.print"):
+                process_alerts([result], counts, alerted)
+                self.assertEqual(len(alerted), 0)
 
-            process_alerts([result], counts, alerted)
-            self.assertEqual(len(alerted), 1)
+                process_alerts([result], counts, alerted)
+                self.assertEqual(len(alerted), 1)
 
     def test_recovery_message(self):
         counts = {}
@@ -46,21 +49,53 @@ class TestPySentinel(unittest.TestCase):
             "detail": "Website is available"
         }
 
-        with patch("builtins.print"):
-            process_alerts([failed], counts, alerted)
-            process_alerts([failed], counts, alerted)
-            process_alerts([recovered], counts, alerted)
+        with patch("main.write_alert"):
+            with patch("builtins.print"):
+                process_alerts([failed], counts, alerted)
+                process_alerts([failed], counts, alerted)
+                process_alerts([recovered], counts, alerted)
 
         self.assertEqual(len(alerted), 0)
-        self.assertEqual(counts[("Website Check", "https://example.com")], 0)
+        self.assertEqual(
+            counts[("Website Check", "https://example.com")],
+            0
+        )
 
     def test_uptime_report_math(self):
-        total = 4
-        up = 3
+        with tempfile.TemporaryDirectory() as temp_dir:
+            csv_path = os.path.join(temp_dir, "uptime.csv")
 
-        uptime = (up / total) * 100
+            with open(csv_path, "w", newline="", encoding="utf-8") as file:
+                writer = csv.writer(file)
+                writer.writerow([
+                    "timestamp", "url", "status_code",
+                    "response_ms", "status"
+                ])
 
-        self.assertEqual(uptime, 75.0)
+                writer.writerow([
+                    "2026-12-06", "https://example.com",
+                    200, 100, "OK"
+                ])
+                writer.writerow([
+                    "2026-12-06", "https://example.com",
+                    200, 200, "OK"
+                ])
+                writer.writerow([
+                    "2026-12-06", "https://example.com",
+                    500, 300, "FAIL"
+                ])
+
+            output = StringIO()
+
+            with patch("main.UPTIME_FILE", csv_path):
+                with redirect_stdout(output):
+                    show_uptime_report()
+
+            report = output.getvalue()
+
+            self.assertIn("66.67%", report)
+            self.assertIn("200.00 ms", report)
+            self.assertIn("https://example.com", report)
 
     @patch("checks.requests.get")
     def test_website_failure(self, mock_get):
