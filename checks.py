@@ -70,6 +70,7 @@ class FolderSizeCheck(Check):
 
                 for filename in files:
                     path = os.path.join(root, filename)
+
                     try:
                         total += os.path.getsize(path)
                     except OSError:
@@ -111,10 +112,12 @@ class LargeFileCheck(Check):
 
                     try:
                         size = os.path.getsize(path) / (1024 * 1024)
+
                         if size > self.max_file_mb:
                             large_files.append(
                                 f"{path} ({size:.2f} MB)"
                             )
+
                     except OSError:
                         continue
 
@@ -197,6 +200,15 @@ class WebsiteCheck(Check):
             return self.result(
                 "FAIL",
                 f"Request error: {error}",
+                url=self.url,
+                status_code="",
+                response_ms=""
+            )
+
+        except Exception as error:
+            return self.result(
+                "FAIL",
+                f"Unexpected error: {error}",
                 url=self.url,
                 status_code="",
                 response_ms=""
